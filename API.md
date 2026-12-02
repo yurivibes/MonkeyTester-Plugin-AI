@@ -49,7 +49,7 @@ Branch on `code`. `message` is for people and can change.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /health` | `{ok, service, api_version, provider, model, model_loaded, ollama}` plus the plugin fields `{contract, contract_version, plugin, host, devices, capabilities, error}` and `docs: "/docs"` when README.md is readable (omitted otherwise, so a copy without the README never advertises a broken link). `provider` is `local`, `remote` or `copilot`. `model` is the **active** model (the selected model of the active provider). `ok`: with `local`, Ollama is reachable; with `remote`, `remote_url` and `remote_model` are set; with `copilot`, a sign-in is stored (config-only checks: `/health` never waits on the remote server or GitHub). `model_loaded`: with `local`, false after 30 minutes idle (the next request reloads the model); with `remote` and `copilot`, same as `ok`. `ollama` always reports the private Ollama. `plugin` is `{name, default_name, renamable, version}`: `name` is the current (possibly user-chosen) name, `default_name` is always `AI`, `renamable` is `true` (see [Plugin name](#plugin-name)); `service` stays `monkeytester-ai` whatever the name |
+| `GET /health` | `{ok, service, api_version, provider, model, model_loaded, ollama}` plus the plugin fields `{contract, contract_version, plugin, host, devices, capabilities, error}`, the step vocabulary `commands` (see [Step commands](#step-commands)) and `docs: "/docs"` when README.md is readable (omitted otherwise, so a copy without the README never advertises a broken link). `provider` is `local`, `remote` or `copilot`. `model` is the **active** model (the selected model of the active provider). `ok`: with `local`, Ollama is reachable; with `remote`, `remote_url` and `remote_model` are set; with `copilot`, a sign-in is stored (config-only checks: `/health` never waits on the remote server or GitHub). `model_loaded`: with `local`, false after 30 minutes idle (the next request reloads the model); with `remote` and `copilot`, same as `ok`. `ollama` always reports the private Ollama. `plugin` is `{name, default_name, renamable, version}`: `name` is the current (possibly user-chosen) name, `default_name` is always `AI`, `renamable` is `true` (see [Plugin name](#plugin-name)); `service` stays `monkeytester-ai` whatever the name |
 | `GET /docs` | This repo's README.md rendered as one self-contained HTML page (`text/html; charset=utf-8`, `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`). Needs the token like every route but `/health`. README.md is read on every request; when it can't be read, `404 not_found`. The MonkeyTester viewer shows it from **Plugins → Documentation** (it fetches the page with the plugin's token and serves it under a sandbox CSP); browsers never call this service directly |
 | `GET /v1/models` | `{object, data: [{id, object}]}` with the active model |
 | `GET /models` | `{object, data, provider, selected, installed, error}`. `data` lists the **active provider's** models: installed Ollama models (`{id, object}`), the remote server's `/v1/models` ids (`{id, object}`), or the signed-in account's Copilot vision models (`{id, object, name, vendor}`). `selected` is the active model. `installed` is always the private Ollama list (empty while Ollama is offline). `error` is null, or why listing remote or Copilot models failed |
@@ -69,6 +69,28 @@ Branch on `code`. `message` is for people and can change.
 shape and codes (`bad_request`, `unauthorized`, `not_found`, `unknown_action`,
 `unknown_device`, `device_busy`, `internal`). `capabilities` in `/health` is empty:
 events and uploads aren't implemented.
+
+## Step commands
+
+`/health` carries a top-level `commands` list: the step verbs the MonkeyTester runner executes for
+this plugin, written `<plugin.name>: <name> <usage>` in a test (e.g. `AI: CLICK Login button`). The
+list is fixed (the `COMMANDS` constant in `monkeytester_ai/gateway.py`) and doesn't change when the
+plugin is renamed; only the prefix does.
+
+```json
+"commands": [
+  {"name": "CLICK",  "usage": "<element description>",          "action": "tap"},
+  {"name": "INPUT",  "usage": "<field description> \"<text>\"", "action": "text"},
+  {"name": "VERIFY", "usage": "<what must be on screen>",       "action": "check"}
+]
+```
+
+- `name`: the uppercase step verb used after the prefix.
+- `usage`: what follows the verb.
+- `action`: the recorded action kind the command covers: `tap`, `text` or `check` (`long_press`
+  is reserved). The viewer's **Record test** (Devices page) picks the command for a recorded action
+  by this field, first match wins, and forces the AI's output into these commands. An action kind
+  with no command becomes a comment line in the recorded test, never an invented step.
 
 ## Model choice
 
@@ -301,6 +323,10 @@ Uppercase plugin names (`default_name` `AI` instead of `monkeytester-ai`, `POST 
 lowercase, saved lowercase names uppercased on load) change what `plugin.name` reports; this ships
 together with the MonkeyTester viewer that expects uppercase names and `<NAME>: <action>` steps.
 `API_VERSION` stays 3 and `contract_version` stays 1.
+
+The `commands` list in `/health` (see [Step commands](#step-commands)) is additive: it advertises
+the CLICK / INPUT / VERIFY steps the runner already executes. `API_VERSION` stays 3 and
+`contract_version` stays 1; a client that ignores it sees no change.
 
 ## Migrating from version 2
 

@@ -124,6 +124,18 @@ AI: INPUT Search field at the top of the screen "hello"
 AI: set-model model=qwen2.5vl:3b-q4_K_M
 ```
 
+The three vision steps are also advertised in `/health` as `commands` (one constant,
+`COMMANDS` in `monkeytester_ai/gateway.py`), so MonkeyTester's **Record test** on the Devices page
+can turn recorded taps, typed text and checks into these steps:
+
+| Command | Usage | Recorded action |
+|---|---|---|
+| `CLICK` | `<element description>` | `tap` |
+| `INPUT` | `<field description> "<text>"` | `text` |
+| `VERIFY` | `<what must be on screen>` | `check` |
+
+See API.md → Step commands.
+
 (This replaces the bare `VERIFY:` / `CLICK:` / `INPUT:` steps and the old
 `PLUGIN: monkeytester-ai set-model ...` form. If you renamed the plugin, use the new name, e.g.
 `VISION: CLICK Login`.) Only the plugin name is uppercase: the CLI

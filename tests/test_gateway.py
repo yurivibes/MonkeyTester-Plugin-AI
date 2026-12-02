@@ -146,7 +146,14 @@ class RoutingTests(GatewayCase):
                                              "renamable": True,
                                              "version": config.SERVICE_VERSION},
                                   "host": {"os": sys.platform, "hostname": platform.node()},
-                                  "devices": 1, "capabilities": [], "error": None, "docs": "/docs"})
+                                  "devices": 1, "capabilities": [],
+                                  "commands": [
+                                      {"name": "CLICK", "usage": "<element description>", "action": "tap"},
+                                      {"name": "INPUT", "usage": "<field description> \"<text>\"",
+                                       "action": "text"},
+                                      {"name": "VERIFY", "usage": "<what must be on screen>", "action": "check"},
+                                  ],
+                                  "error": None, "docs": "/docs"})
 
     def test_models(self):
         self.assertEqual(self.call("/v1/models")[1]["data"][0]["id"], MODEL)

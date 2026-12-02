@@ -87,6 +87,24 @@ class ContractTests(PluginCase):
         self.assertEqual(health["capabilities"], [])
         self.assertIsNone(health["error"])
 
+    def test_health_advertises_step_commands(self):
+        _, health = self.call("/health")
+        self.assertEqual(health["commands"], [
+            {"name": "CLICK", "usage": "<element description>", "action": "tap"},
+            {"name": "INPUT", "usage": "<field description> \"<text>\"", "action": "text"},
+            {"name": "VERIFY", "usage": "<what must be on screen>", "action": "check"},
+        ])
+        # Additive: no version bump.
+        self.assertEqual(health["api_version"], 3)
+        self.assertEqual(health["contract_version"], 1)
+
+    def test_health_commands_survive_a_rename(self):
+        status, _ = self.call("/config", {"name": "VISION"}, method="POST")
+        self.assertEqual(status, 200)
+        health = self.call("/health")[1]
+        self.assertEqual(health["plugin"]["name"], "VISION")
+        self.assertEqual([c["name"] for c in health["commands"]], ["CLICK", "INPUT", "VERIFY"])
+
     def test_device_ready(self):
         status, body = self.call("/devices")
         self.assertEqual(status, 200)

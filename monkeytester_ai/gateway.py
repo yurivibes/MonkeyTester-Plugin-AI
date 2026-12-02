@@ -96,6 +96,16 @@ ACTIONS = [
 ]
 ACTION_NAMES = {action["name"] for action in ACTIONS}
 
+# The step commands the MonkeyTester runner executes for this plugin (`<plugin.name>: CLICK ...`),
+# advertised as /health "commands" so the viewer's Record test can turn recorded actions into
+# steps. `action` is the recorded action kind each command covers (tap, text, check; long_press
+# is reserved); the viewer takes the first match. Keep in sync with README.md and API.md.
+COMMANDS = [
+    {"name": "CLICK", "usage": "<element description>", "action": "tap"},
+    {"name": "INPUT", "usage": "<field description> \"<text>\"", "action": "text"},
+    {"name": "VERIFY", "usage": "<what must be on screen>", "action": "check"},
+]
+
 # GET /docs renders the repo's README.md, read at request time and resolved from this
 # file (not the CWD). The service runs from the checkout (flake.nix insists on it), so the
 # README is normally there; when it isn't, /health omits "docs" and /docs answers 404.
@@ -301,6 +311,7 @@ class Gateway:
             "host": {"os": sys.platform, "hostname": platform.node()},
             "devices": 1,
             "capabilities": [],
+            "commands": [dict(command) for command in COMMANDS],
             "error": None,
         }
         if readme_available():

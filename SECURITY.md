@@ -8,9 +8,10 @@ hardening tiers) lives in the MonkeyTester repo's `SECURITY.md`.
 
 ## Threat model
 
-- **Where:** a home LAN (192.168.125.0/24), one user. The service runs on the Mac
-  (192.168.125.71) as a LaunchAgent (`service install --lan`). The MonkeyTester viewer on
-  the Linux host (192.168.125.70) calls it over the LAN on port 8091.
+- **Where:** a home LAN (for example 192.168.1.0/24), one user. The service runs on the Mac
+  (for example 192.168.1.20) as a LaunchAgent (`service install --lan`). The MonkeyTester
+  viewer on the Linux host (for example 192.168.1.10) calls it over the LAN on port 8091.
+  These addresses are examples only; use your own.
 - **Who we defend against:** other devices on the LAN (guests, a compromised IoT device, a
   browser page making requests to LAN addresses) that can reach port 8091.
 - **Not in scope:** other programs already running on the Mac as any user (they can reach
@@ -23,7 +24,7 @@ hardening tiers) lives in the MonkeyTester repo's `SECURITY.md`.
 | Area | Protection |
 |---|---|
 | Bind | `127.0.0.1` by default. `serve --lan` (and `service install --lan`) listens on all interfaces and **requires `MTAI_TOKEN`**: without it the command refuses to start, exits with status 1 and says how to set the token. The check is generic: any non-loopback bind needs a token. |
-| Access | Every route except `GET /health` needs the token, as `Authorization: Bearer <token>` or (plugin routes) `X-Plugin-Token: <token>`, compared with `hmac.compare_digest`. |
+| Access | Every route except `GET /health` needs the token, as `Authorization: Bearer <token>` or `X-Plugin-Token: <token>` (both accepted on every route), compared with `hmac.compare_digest`. |
 | `/health` | Unauthenticated and contains no secret: service/contract identity, active provider and model, readiness, the plugin contract's `host: {os, hostname}` and `docs: "/docs"` when README.md is readable. No token, key, sign-in, remote address or Copilot user. |
 | `/docs` | Needs the token like every other route. Renders README.md (raw HTML in it is escaped, only http(s)/mailto/`#` links kept) and sends `Content-Security-Policy: default-src 'none'; ...`, `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. |
 | Ollama | Bound to `127.0.0.1:<MTAI_OLLAMA_PORT>` only (`OLLAMA_HOST` is forced; any `OLLAMA_*` from the caller's environment is dropped). Only `POST /v1/chat/completions` is forwarded; Ollama's admin routes are not reachable through the gateway. |
@@ -63,12 +64,13 @@ hardening tiers) lives in the MonkeyTester repo's `SECURITY.md`.
    ```
 
    or add that key to an existing plist yourself and `launchctl bootout` / `bootstrap` it.
-3. Enter **the same token** for the `AI` plugin in the MonkeyTester viewer's
-   **Settings** page. The viewer sends it on every call.
+3. Enter **the same token** as the `AI` plugin's pairing token in the MonkeyTester viewer: in
+   the **Add** row of the **Plugins** page's **Test Plugins** section, or later in the AI row's
+   **Configure** panel. The viewer sends it on every call.
 
 To rotate: `POST /config {"token": {"generate": true}}` (returns the new token once and
 rewrites the plist), or reinstall the service with a new `MTAI_TOKEN`; then update the
-viewer's Settings.
+pairing token in the viewer.
 
 ## Not covered
 

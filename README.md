@@ -94,11 +94,12 @@ bin/monkeytester-ai ask tests/fixtures/target.png \
 
 How you start the service depends on where MonkeyTester runs.
 
-The **model** is not one of MonkeyTester's settings anymore: MonkeyTester's **Settings →
-Models** lists the models installed here (`GET /models`) and switches between them
-(`POST /config`), so this service owns the choice. The **Model** row in the
-**Configuration** tables below stays ignored: whatever it says, the service answers with
-the selected model.
+MonkeyTester talks to this service as its `AI` test plugin. You add it on the MonkeyTester
+viewer's **Plugins** page, in the **Test Plugins** section, and everything else is set in the
+**Configure** panel of the AI row there: the vision provider, the model (the panel lists the
+models installed here with `GET /models` and switches with `POST /config`), the remote server,
+the GitHub Copilot sign-in and the plugin name. This service owns those choices; the `model`
+field of a chat request is ignored, and the service answers with the selected model.
 
 MonkeyTester's **Plugins** page shows a **Documentation** link under this plugin's address: it
 opens this README, which the service renders at `GET /docs` (see API.md). The service reads
@@ -106,7 +107,7 @@ README.md from the checkout it runs from, so keep the file there; if it's missin
 stops advertising `docs` and the link disappears.
 
 You can rename the plugin: the **Name** field in this plugin's **Configure** panel on
-MonkeyTester's **Settings → Plugins** page changes the name the service reports (`POST /config
+MonkeyTester's **Plugins** page changes the name the service reports (`POST /config
 {"name": ...}`, see API.md → Plugin name). A name is 1–64 **uppercase** letters, digits, `_` or `-`,
 starting with a letter or digit; a lowercase name is refused. It is saved in
 `.runtime/settings.json` and survives restarts; **Reset to default** brings back
@@ -134,7 +135,9 @@ can turn recorded taps, typed text and checks into these steps:
 | `INPUT` | `<field description> "<text>"` | `text` |
 | `VERIFY` | `<what must be on screen>` | `check` |
 
-See API.md → Step commands.
+See API.md → Step commands. MonkeyTester's runner also accepts `AI: CLICK <element> TIMES <n>`,
+which finds the element once and taps it n times (1–10), for gestures like a triple tap. That
+form is handled by the runner and is not part of the `commands` list.
 
 (This replaces the bare `VERIFY:` / `CLICK:` / `INPUT:` steps and the old
 `PLUGIN: monkeytester-ai set-model ...` form. If you renamed the plugin, use the new name, e.g.
@@ -147,13 +150,17 @@ The app includes this service and runs it for you, so there's nothing to connect
 
 ### MonkeyTester on the same Mac, without the app
 
-Run `bin/monkeytester-ai serve`, then under **Configuration** in MonkeyTester set:
+Run `bin/monkeytester-ai serve`, then on MonkeyTester's **Plugins** page, in the **Test
+Plugins** section's **Add** row, enter:
 
-| Setting | Value |
+| Field | Value |
 |---|---|
-| Endpoint | `http://127.0.0.1:8091/v1/chat/completions` |
-| Model | Any value; it's ignored |
-| API key | Leave empty |
+| Address | `http://127.0.0.1:8091` |
+| Pairing token | Leave empty, unless you set `MTAI_TOKEN` |
+
+The service reports its own name (`AI`), so there is no name to enter. Before it saves
+anything, MonkeyTester checks that `/health` reports this plugin and that `/config` accepts the
+token.
 
 ### MonkeyTester on another machine
 
@@ -165,34 +172,35 @@ echo $MTAI_TOKEN
 bin/monkeytester-ai serve --lan
 ```
 
-Then under **Configuration** in MonkeyTester set:
+Then on MonkeyTester's **Plugins** page, in the **Test Plugins** section's **Add** row, enter:
 
-| Setting | Value |
+| Field | Value |
 |---|---|
-| Endpoint | `http://<mac-ip>:8091/v1/chat/completions` |
-| Model | Any value; it's ignored |
-| API key | The token |
+| Address | `http://<mac-ip>:8091`, for example `http://192.168.1.20:8091` |
+| Pairing token | The token |
 
-In the current MonkeyTester viewer, enter the same token for the `AI` plugin
-in its **Settings** page.
+The address is only an example; use your Mac's. You can change the token later in the AI row's
+**Configure** panel (**Plugin** section).
 
 `--lan` refuses to start without `MTAI_TOKEN`: on the network the token is mandatory, on
 `127.0.0.1` it is optional. Traffic isn't encrypted, so only do this on a network you trust.
 See [SECURITY.md](SECURITY.md) for the threat model, token setup and what is not covered.
 
-Press **Test** in MonkeyTester's Configuration to confirm the connection.
+When the plugin is added, its row shows its status; the
+[`ask` check](#setup) above confirms that the model answers.
 
 ## Remote server
 
 Use this when the model runs on another machine: typically llama.cpp's `llama-server` (or vLLM, or
-another Ollama's `/v1`) on a box with a GPU, e.g. `http://192.168.125.70:8080`. MonkeyTester's
-**Settings → Device Plugins → Configure** has the controls; they map to `POST /config` keys
-(see [API.md](API.md)):
+another Ollama's `/v1`) on a box with a GPU, e.g. `http://192.168.1.10:8080` (an example address;
+use your server's). Choose **Remote** as the vision provider in the AI row's **Configure**
+panel on MonkeyTester's **Plugins** page; the controls map to `POST /config` keys (see
+[API.md](API.md)):
 
-- **Address** (`remote_url`): `http(s)://host:port`, optionally with a path. A trailing `/`, `/v1`
+- **Remote server address** (`remote_url`): `http(s)://host:port`, optionally with a path. A trailing `/`, `/v1`
   or `/v1/chat/completions` is stripped. The address is only saved if `GET <address>/v1/models`
   answers within 5 seconds, and the model list comes from there.
-- **Model** (`remote_model`): one of the ids that server lists.
+- **Remote model** (`remote_model`): one of the ids that server lists.
 - **Resize screenshots for Qwen2.5-VL** (`remote_resize`, on by default): runs the same resize,
   system hint and coordinate rescale as Local. Keep it on when the remote model is Qwen2.5-VL
   (it answers in pixels of the resized image). Turn it off for models that answer in pixels of
@@ -210,12 +218,13 @@ plain HTTP unless you give an `https://` address.
 
 ## GitHub Copilot
 
-MonkeyTester's **Settings → Models** can switch the provider to GitHub Copilot. The sign-in is
+The AI row's **Configure** panel on MonkeyTester's **Plugins** page can switch the vision
+provider to GitHub Copilot. The sign-in is
 GitHub's device flow, run by this service (`POST /copilot/device/start` and `/copilot/device/poll`,
 see [API.md](API.md)): you enter a short code at `github.com/login/device`, and the service checks
 that the account really has Copilot before it stores anything. The sign-in is kept in
 `.runtime/copilot.json` (mode 600; `MTAI_COPILOT_CONFIG` moves it) and no route ever returns it.
-**Remove** deletes it and switches back to Local.
+Signing out (`POST /copilot/remove`) deletes it and switches back to Local.
 
 Be aware of what this path is:
 
@@ -258,7 +267,7 @@ Run these as `bin/monkeytester-ai <command>`.
 | `ask <image> "<question>"` | Asks the running service about a PNG or JPEG. If the service uses a token, export `MTAI_TOKEN` first |
 | `service install [--lan]` | Starts the service now and at every login |
 | `service uninstall` | Stops that and removes it |
-| `clean [--yes]` | Deletes `.runtime/` and the login item, including the Copilot sign-in, the remote API key and the saved model choice. You'd need to run `setup` again |
+| `clean [--yes]` | Deletes `.runtime/` and the login item, including the Copilot sign-in, the remote API key and the saved model choice. You'd need to run `setup` again. Refuses while a `serve` started by hand is running; stop it first |
 
 ## Settings
 
@@ -266,7 +275,7 @@ Set these as environment variables, for example `MTAI_PORT=9000 bin/monkeytester
 
 | Variable | Default | What it does |
 |---|---|---|
-| `MTAI_MODEL` | `qwen2.5vl:7b-q4_K_M` | The **starting** Local selection, used until something is saved in `.runtime/settings.json`. MonkeyTester's Settings → Models can switch the model later through the config API without restarting; only models already installed in `.runtime/` can be picked. If a saved model is no longer installed, the service falls back to `MTAI_MODEL`. For Macs under 16GB, use `qwen2.5vl:3b-q4_K_M` (3.2GB) and rerun `setup` |
+| `MTAI_MODEL` | `qwen2.5vl:7b-q4_K_M` | The **starting** Local selection, used until something is saved in `.runtime/settings.json`. The AI plugin's Configure panel in MonkeyTester can switch the model later through the config API without restarting; only models already installed in `.runtime/` can be picked. If a saved model is no longer installed, the service falls back to `MTAI_MODEL`. For Macs under 16GB, use `qwen2.5vl:3b-q4_K_M` (3.2GB) and rerun `setup` |
 | `MTAI_TOKEN` | None | The password clients must send (`Authorization: Bearer` or `X-Plugin-Token`) on every route except `/health`. **Mandatory with `--lan`** (any non-loopback bind): `serve --lan` and `service install --lan` refuse to start without it. Optional on the default `127.0.0.1` bind. Never passed to Ollama, `sips` or `curl` |
 | `MTAI_PORT` | `8091` | The port MonkeyTester connects to |
 | `MTAI_OLLAMA_PORT` | `11435` | Ollama's private port |
@@ -277,7 +286,7 @@ Set these as environment variables, for example `MTAI_PORT=9000 bin/monkeytester
 | `MTAI_GITHUB_URL`, `MTAI_GITHUB_API`, `MTAI_COPILOT_API` | GitHub's | Base URLs for the Copilot sign-in and API. Only for tests against a fake GitHub |
 
 Set `MTAI_MODEL` the same way for `setup`, `serve` and `service install`; it only picks
-where the service starts, a later Settings → Models switch doesn't need any of them rerun.
+where the service starts, a later switch in MonkeyTester doesn't need any of them rerun.
 `serve` still needs Ollama and the `MTAI_MODEL` model installed even when Copilot or a remote
 server is selected.
 
@@ -290,14 +299,15 @@ Logs are in `.runtime/logs/`: `ollama.log` for the model, and `service.log` when
 | `Ollama is not installed` or `<model> is not installed` | Run `setup` |
 | `Port 11435 is already in use` | A previous run may still be alive. Find it with `lsof -i :11435` and stop it, or set `MTAI_OLLAMA_PORT` |
 | `Address already in use` on start | Something's on port 8091, possibly the login service. Check `status`, or set `MTAI_PORT` |
-| `401` from `ask` or MonkeyTester | The token doesn't match. Check `MTAI_TOKEN` and MonkeyTester's API key |
+| `401` from `ask` or MonkeyTester | The token doesn't match. Check `MTAI_TOKEN` and the AI plugin's pairing token in MonkeyTester |
 | `503 model backend unavailable` | Ollama is down or restarting. Check `ollama.log` |
-| `503 GitHub Copilot is not signed in` | Copilot is selected but the sign-in is gone. Sign in again in Settings → Models, or switch to Local |
+| `503 GitHub Copilot is not signed in` | Copilot is selected but the sign-in is gone. Sign in again in the AI plugin's Configure panel, or switch to Local |
 | Copilot `401`/`403` `upstream_error` | GitHub refused the sign-in (Copilot subscription ended, token revoked, or GitHub changed the editor API). Remove and sign in again |
 | `could not reach <address>/v1/models` | The remote server is off, the address or port is wrong, or it isn't OpenAI-compatible. Try `curl <address>/v1/models` from the Mac |
 | `the remote server rejected the API key` | The remote server needs a key (`--api-key`) and none or the wrong one is set. Replace the key |
 | `503 remote server ... unavailable` | The remote server went away after it was set up. Start it, or switch to Local |
-| MonkeyTester's **Test** times out | It only waits 15 seconds, and the model reloads after 30 minutes idle. Try again, and check `status` shows the model as loaded |
+| MonkeyTester can't add the plugin (unreachable or token rejected) | It waits only 5 seconds for `/health` and `/config`. Check the address and port, that the service runs (`status`), and that the pairing token matches `MTAI_TOKEN` |
+| The first vision step after a long pause is slow | The model unloads after 30 minutes idle and reloads on the next request. `status` shows whether it is loaded |
 | Other machines can't connect | Confirm you used `--lan`, and that the macOS firewall allows incoming connections for Python |
 | Digest error | Ollama republished the model. If you trust the new version, update the pin in `monkeytester_ai/config.py` |
 | Slow answers or heavy swapping | Close memory-heavy apps such as Xcode, or use the smaller model |

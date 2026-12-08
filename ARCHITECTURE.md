@@ -22,7 +22,8 @@ is the HTTP contract, which is the OpenAI-style API that `vision_analyzer.py` al
 so MonkeyTester needs only a configuration change. A launcher that bundles this code can run
 `serve` itself: it uses `status --json` to decide whether setup is needed, and `MTAI_*` variables
 to keep everything in its data folder, on ports it picks, with a token generated at each launch.
-MonkeyTester's **Settings → Models** reads and changes the model through this service's
+The AI plugin's **Configure** panel on MonkeyTester's **Plugins** page reads and changes the
+model through this service's
 config API (`GET /models`, `POST /config`) — the model choice belongs to this service, and
 the coupling is still only the HTTP contract, which is also the MonkeyTester device plugin
 contract (`PLUGIN_API.md` in the MonkeyTester repo, `contract_version: 1`).
@@ -61,9 +62,10 @@ macOS. Image resizing uses `sips`, which is built into macOS.
 
 ## Life of a request
 
-Using MonkeyTester's `FIND "login button"` as the example, on a 1170x2532 screenshot:
+Using the test step `AI: CLICK login button` as the example, on a 1170x2532 screenshot:
 
-1. **Auth:** the gateway checks the Bearer token, if one is configured.
+1. **Auth:** the gateway checks the token (`Authorization: Bearer` or `X-Plugin-Token`), if one
+   is configured.
    **Provider branch** (`local` / `remote` / `copilot`):
    - `copilot`: the request skips steps 3, 4, 6 and 7: only the model is replaced (with the
      selected Copilot model), and it goes to Copilot's `/chat/completions` with a short-lived
@@ -90,8 +92,9 @@ Using MonkeyTester's `FIND "login button"` as the example, on a 1170x2532 screen
 ### Why there is a gateway instead of exposing Ollama
 
 - **Security:** Ollama has no authentication, and its port also allows pulling and deleting
-  models. Ollama listens only on localhost, and the gateway exposes three paths and returns 404
-  for everything else.
+  models. Ollama listens only on localhost, and the gateway serves only the routes in
+  [API.md](API.md) and returns 404 for everything else; of Ollama's API it forwards only
+  `POST /v1/chat/completions`.
 - **Tap accuracy:** MonkeyTester treats model coordinates as device pixels, which needs the
   geometry handling below.
 

@@ -5,10 +5,14 @@ This contract is the only coupling between MonkeyTester and this service. Change
 
 This service is also a MonkeyTester **device plugin**: it implements
 PLUGIN_API.md (contract `monkeytester-plugin`, `contract_version: 1`) in the MonkeyTester
-repo, so MonkeyTester's **Settings → Models** can list and change the model here. The
+repo, so the AI plugin's **Configure** panel on the MonkeyTester viewer's **Plugins** page can
+list and change the model here. The
 plugin endpoints (`/devices`, `/actions`, `/jobs`) answer errors in the contract's flat
 shape `{"error": message, "code": code}` with the contract's codes; everything else on
 this API keeps the nested shape below.
+
+> **Note:** IP addresses in this document (such as `192.168.1.10`) are examples only; use your
+> own.
 
 If `MTAI_TOKEN` is set, every request except `/health` must send the token, in either
 spelling — both are accepted:
@@ -49,16 +53,16 @@ Branch on `code`. `message` is for people and can change.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /health` | `{ok, service, api_version, provider, model, model_loaded, ollama}` plus the plugin fields `{contract, contract_version, plugin, host, devices, capabilities, error}`, the step vocabulary `commands` (see [Step commands](#step-commands)) and `docs: "/docs"` when README.md is readable (omitted otherwise, so a copy without the README never advertises a broken link). `provider` is `local`, `remote` or `copilot`. `model` is the **active** model (the selected model of the active provider). `ok`: with `local`, Ollama is reachable; with `remote`, `remote_url` and `remote_model` are set; with `copilot`, a sign-in is stored (config-only checks: `/health` never waits on the remote server or GitHub). `model_loaded`: with `local`, false after 30 minutes idle (the next request reloads the model); with `remote` and `copilot`, same as `ok`. `ollama` always reports the private Ollama. `plugin` is `{name, default_name, renamable, version}`: `name` is the current (possibly user-chosen) name, `default_name` is always `AI`, `renamable` is `true` (see [Plugin name](#plugin-name)); `service` stays `monkeytester-ai` whatever the name |
+| `GET /health` | `{ok, service, api_version, provider, model, model_loaded, ollama}` plus the plugin fields `{contract, contract_version, plugin, host, devices, capabilities, error}` (`contract` is `monkeytester-plugin`, `host` is `{os, hostname}`, `devices` is `1`, `error` is `null`), the step vocabulary `commands` (see [Step commands](#step-commands)) and `docs: "/docs"` when README.md is readable (omitted otherwise, so a copy without the README never advertises a broken link). `provider` is `local`, `remote` or `copilot`. `model` is the **active** model (the selected model of the active provider). `ok`: with `local`, Ollama is reachable; with `remote`, `remote_url` and `remote_model` are set; with `copilot`, a sign-in is stored (config-only checks: `/health` never waits on the remote server or GitHub). `model_loaded`: with `local`, false after 30 minutes idle (the next request reloads the model); with `remote` and `copilot`, same as `ok`. `ollama` always reports the private Ollama: `running` or `unreachable`. `plugin` is `{name, default_name, renamable, version}`: `name` is the current (possibly user-chosen) name, `default_name` is always `AI`, `renamable` is `true` (see [Plugin name](#plugin-name)); `service` stays `monkeytester-ai` whatever the name |
 | `GET /docs` | This repo's README.md rendered as one self-contained HTML page (`text/html; charset=utf-8`, `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`). Needs the token like every route but `/health`. README.md is read on every request; when it can't be read, `404 not_found`. The MonkeyTester viewer shows it from **Plugins → Documentation** (it fetches the page with the plugin's token and serves it under a sandbox CSP); browsers never call this service directly |
 | `GET /v1/models` | `{object, data: [{id, object}]}` with the active model |
 | `GET /models` | `{object, data, provider, selected, installed, error}`. `data` lists the **active provider's** models: installed Ollama models (`{id, object}`), the remote server's `/v1/models` ids (`{id, object}`), or the signed-in account's Copilot vision models (`{id, object, name, vendor}`). `selected` is the active model. `installed` is always the private Ollama list (empty while Ollama is offline). `error` is null, or why listing remote or Copilot models failed |
-| `GET /devices` | `{devices: [{id, kind, model, state, details}], error: null}`. One device, `id: "gateway"`; `model` is the active model; `state` is `ready` when the active provider is usable (as `/health` `ok`), `offline` otherwise. `details`: `{provider, port, ollama_port, token_configured, model_loaded}` |
+| `GET /devices` | `{devices: [{id, kind, model, state, details}], error: null}`. One device, `id: "gateway"`, `kind: "visual-model"`; `model` is the active model; `state` is `ready` when the active provider is usable (as `/health` `ok`), `offline` otherwise. `details`: `{provider, port, ollama_port, token_configured, model_loaded}` |
 | `GET /actions` | `{actions: [...]}`: the plugin actions, each with its parameter schema |
 | `POST /jobs` | Start an action as a job; `202 {"job": <job>}` |
-| `GET /jobs/<id>?wait=<s>` | The job, blocking up to `wait` (0–60) seconds until it is terminal |
+| `GET /jobs/<id>?wait=<s>` | The job, blocking up to `wait` (0–60) seconds until it is terminal. A `wait` that isn't a number is `400 bad_request`; an unknown id `404 not_found` |
 | `POST /jobs/<id>/cancel` | Ask a running job to stop; `200 {"job": <job>}` |
-| `GET /config` | `{name, default_name, provider, model: {selected, installed}, remote: {...}, copilot: {...}, token: {configured, last4}, port, ollama_port, max_pixels, api_version, service}`. `name` is the current plugin name and `default_name` is `AI` (see [Plugin name](#plugin-name)). `model` is the **Local** (Ollama) selection. The token's value is never returned, only `configured` and `last4` (`null` for tokens shorter than 8 characters). See [Providers](#providers) for `remote` and `copilot` |
+| `GET /config` | `{name, default_name, provider, model: {selected, installed}, remote: {...}, copilot: {...}, token: {configured, last4}, port, ollama_port, max_pixels, api_version, service}`. `name` is the current plugin name and `default_name` is `AI` (see [Plugin name](#plugin-name)). `model` is the **Local** (Ollama) selection. The token's value is never returned, only `configured` and `last4` (`null` for tokens shorter than 8 characters). `service` here is whether the start-at-login LaunchAgent is installed: `installed` or `not_installed`. See [Providers](#providers) for `remote` and `copilot` |
 | `POST /config` | Change settings; returns `{ok, config}` plus `new_token` once when the token rotated |
 | `POST /copilot/device/start` | Start the GitHub device sign-in; `200 {user_code, verification_uri, interval, expires_in}` |
 | `POST /copilot/device/poll` | Poll the sign-in once; `200 {state, ...}` |
@@ -67,7 +71,7 @@ Branch on `code`. `message` is for people and can change.
 
 `/devices`, `/actions` and `/jobs` follow the plugin contract, including its error
 shape and codes (`bad_request`, `unauthorized`, `not_found`, `unknown_action`,
-`unknown_device`, `device_busy`, `internal`). `capabilities` in `/health` is empty:
+`unknown_device`, `device_busy`, `internal_error`). `capabilities` in `/health` is empty:
 events and uploads aren't implemented.
 
 ## Step commands
@@ -92,10 +96,13 @@ plugin is renamed; only the prefix does.
   by this field, first match wins, and forces the AI's output into these commands. An action kind
   with no command becomes a comment line in the recorded test, never an invented step.
 
+MonkeyTester's runner also accepts `<plugin.name>: CLICK <element description> TIMES <n>` (n from
+1 to 10: one vision request, then n taps). That suffix is runner-side and isn't advertised here.
+
 ## Model choice
 
-The service owns the model: `MTAI_MODEL` is only the starting Local selection. MonkeyTester's
-**Settings → Models** reads `GET /models` and switches with `POST /config` or the
+The service owns the model: `MTAI_MODEL` is only the starting Local selection. The AI plugin's
+**Configure** panel in the MonkeyTester viewer reads `GET /models` and switches with `POST /config` or the
 `set-model` job. Ollama hot-swaps the model, so the next chat request may reload it
 (`model_loaded` can become false).
 
@@ -108,7 +115,7 @@ sign-in, or a saved `remote` provider without an address and model, starts as `l
 ## Plugin name
 
 The name this service reports as `plugin.name` in `/health` can be changed by the user (the
-MonkeyTester viewer edits it in this plugin's **Configure** panel on **Settings → Plugins**).
+MonkeyTester viewer edits it in this plugin's **Configure** panel on the **Plugins** page).
 This follows the renamable-plugin part of PLUGIN_API.md in the MonkeyTester repo.
 
 Plugin names are **uppercase**, and the default name is `AI`. MonkeyTester tests call a plugin
@@ -147,7 +154,7 @@ gone), and this plugin's one action, `AI: set-model model=<id>` (was
 `GET /config` → `remote`:
 
 ```json
-{"url": "http://192.168.125.70:8080", "model": "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
+{"url": "http://192.168.1.10:8080", "model": "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
  "models": [{"id": "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf"}],
  "resize": true, "key": {"configured": true, "last4": "abcd"}, "error": null}
 ```
@@ -205,17 +212,24 @@ The one action: `set-model`, choosing the model that answers future chat request
 {"action": "set-model", "params": {"model": "qwen2.5vl:3b-q4_K_M"}}
 ```
 
-The finished job comes back in `202 {"job": ...}` with the contract's job fields; its
+The body may also carry `device` (only `"gateway"`; anything else is `404 unknown_device`) and
+`timeout_ms`. A missing `params.model` is `400 bad_request`, and a second job while one is still
+running is `409 device_busy`.
+
+The finished job comes back in `202 {"job": ...}` with the contract's job fields (`id`, `device`,
+`action`, `params`, `state`, `started_ms`, `finished_ms`, `result`, `error`, `log`); `state` ends
+as `passed`, `failed`, `timeout` or `cancelled`. Its
 `result` is `{"previous": "<id>", "current": "<id>"}`. A model that isn't installed ends
 the job `failed` with error code `model_unavailable`; unknown actions get `404 unknown_action`
 at the HTTP level. Finished jobs stay queryable for at least 10 minutes.
 
 ### Config writes
 
-`POST /config` takes one or more of:
+`POST /config` takes a non-empty JSON object with one or more of:
 
 - `{"model": "<id>"}` — validated against the installed Ollama models; unknown models
-  get `400 invalid_request`.
+  get `400 invalid_request`, and so does any `model` while Ollama is offline (it can't be
+  validated then).
 - `{"token": "<new>"}` or `{"token": {"generate": true}}` — rotates the token for the
   running service and returns the new value once in `new_token`; where the token is
   persisted (the start-at-login service) it is persisted there too.
@@ -233,8 +247,8 @@ at the HTTP level. Finished jobs stay queryable for at least 10 minutes.
   keeps `remote_model` only if the new server lists it; otherwise the model is cleared and, if the
   provider was `remote`, it switches to `local`. `""` clears the address and the model, and switches
   the provider to `local` if it was `remote` (saved).
-- `{"remote_model": "<id>"}` — must be one of the ids `remote_url` lists (`400` otherwise, or when no
-  address is set). Setting it doesn't change the provider.
+- `{"remote_model": "<id>"}` — must be one of the ids `remote_url` lists (`400` otherwise, or
+  `400` "set remote_url first" when no address is set). Setting it doesn't change the provider.
 - `{"remote_resize": true | false}` — run the Local resize/hint/rescale pipeline for remote requests.
 - `{"remote_api_key": "<key>"}` sets the key, `null` or `""` removes it. Never returned.
 - `{"name": "<new>"}` — renames the plugin, see [Plugin name](#plugin-name). An invalid name is
@@ -303,8 +317,10 @@ resized but **not** rescaled, because a coordinate wouldn't say which image it r
 
 ## Status JSON
 
-`bin/monkeytester-ai status --json` keeps its keys (`selected` and `installed` stay the Local
-Ollama model and list) and adds `provider` (`local`, `remote` or `copilot`),
+`bin/monkeytester-ai status --json` prints `{service, api_version, ready_to_serve, ollama_version,
+model, model_installed, gateway_running, model_loaded, selected, installed, provider, copilot,
+remote}` and exits 1 until `ready_to_serve` (Ollama and the `MTAI_MODEL` model installed). It keeps
+its older keys (`selected` and `installed` stay the Local Ollama model and list) and adds `provider` (`local`, `remote` or `copilot`),
 `copilot: {configured, user}` and `remote: {url, model}` (from `settings.json`, `""` when unset;
 never the key). Without a running gateway, `provider` comes from `settings.json`.
 

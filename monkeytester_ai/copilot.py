@@ -20,6 +20,7 @@ Ported from MonkeyTester's former scripts/copilot_client.py. Standard library on
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import threading
@@ -100,6 +101,8 @@ def request_json(url, data=None, headers=None, method=None, timeout=HTTP_TIMEOUT
         raise CopilotError(f"request failed: {exc}")
     except ValueError as exc:
         raise CopilotError(f"unusable reply: {exc}")
+    except http.client.HTTPException as exc:  # not HTTP at all (BadStatusLine), cut-off body
+        raise CopilotError(f"unusable reply: {type(exc).__name__}")
 
 
 def write_private_json(path, data):
@@ -362,4 +365,6 @@ class CopilotClient:
                 raise CopilotError(f"request failed: {exc}")
             except ValueError as exc:
                 raise CopilotError(f"unusable reply: {exc}")
+            except http.client.HTTPException as exc:
+                raise CopilotError(f"unusable reply: {type(exc).__name__}")
         raise CopilotError("unreachable")  # pragma: no cover - the loop always returns

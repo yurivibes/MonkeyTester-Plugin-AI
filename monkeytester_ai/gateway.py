@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hmac
+import http.client
 import ipaddress
 import json
 import os
@@ -714,6 +715,9 @@ class Gateway:
             return exc.code, error_body("upstream_error", message)
         except (OSError, ValueError) as exc:
             return 503, error_body("model_unavailable", f"{backend} unavailable: {exc}")
+        except http.client.HTTPException as exc:  # e.g. BadStatusLine: not an HTTP server
+            return 503, error_body("model_unavailable",
+                                   f"{backend} unavailable: {type(exc).__name__}")
 
     @staticmethod
     def _restore_coordinates(reply, geometry):
@@ -932,6 +936,14 @@ def make_handler(gateway):
             return self.rfile.read(length)
 
         def do_GET(self):
+            try:
+                self._get()
+            except (BrokenPipeError, ConnectionResetError):
+                raise
+            except Exception as exc:  # the client always gets an answer it can parse
+                self._send(500, _internal_error(exc))
+
+        def _get(self):
             path, _, query = self.path.partition("?")
             if path == "/health":
                 self._send(200, gateway.health())

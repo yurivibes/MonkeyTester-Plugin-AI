@@ -769,38 +769,61 @@ class Gateway:
                    "finished_ms": None, "result": None, "error": None,
                    "log": [f"job started: {action} on {DEVICE_ID}"]}
             self.jobs[job["id"]] = job
-        previous = self.active_model
-        problem = self._set_model_problem(model)
-        if problem is None:
-            state, error = "passed", None
-            result = {"previous": previous, "current": model}
-            log = job["log"] + [f"provider {self.provider}; previous model {previous}; "
-                                f"selected model {model}"]
-            if model != previous:
-                if self.provider == "copilot":
-                    self.copilot_model = model
-                elif self.provider == "remote":
-                    self.remote_model = model
-                else:
-                    self.cfg = replace(self.cfg, model=model)
-                self.save_settings()
-        else:
-            state = "failed"
-            error = {"code": "model_unavailable", "message": problem}
-            result = None
-            log = job["log"] + [problem]
-        finished = self._now_ms()
-        if timeout_ms is not None and finished - started > timeout_ms:
-            state = "timeout"
-            error = {"code": "timeout", "message": f"job exceeded {timeout_ms} ms"}
+        try:
+            self._run_set_model(job, model, started, timeout_ms)
+        except Exception as exc:  # a job must always end; a "running" one blocks every next job
+            _log(f"job {job['id']} failed: {exc!r}")
+            with self._jobs_lock:
+                if job["state"] not in JOB_TERMINAL:
+                    job.update(state="error", finished_ms=self._now_ms(), result=None,
+                               error={"code": "internal",
+                                      "message": f"internal error: {type(exc).__name__}"},
+                               log=job["log"] + [f"internal error: {type(exc).__name__}"])
         with self._jobs_lock:
-            job.update(state=state, finished_ms=finished, result=result, error=error, log=log)
             done = dict(job)
         return 202, {"job": done}
 
-    def _set_model_problem(self, model):
-        """Why `model` can't be selected for the active provider, or None."""
-        if self.provider == "copilot":
+    def _run_set_model(self, job, model, started, timeout_ms):
+        """Validate and apply a set-model job, then end it. A job cancelled meanwhile
+        stays cancelled and changes nothing, and so does a provider switched by POST
+        /config while the model was being checked (it was checked for the old one)."""
+        provider = self.provider
+        previous = self.active_model
+        problem = self._set_model_problem(model, provider)
+        with self._jobs_lock:
+            if job["state"] in JOB_TERMINAL:  # cancelled while the model was checked
+                return
+            if problem is None and self.provider != provider:
+                problem = (f"the provider changed from {provider} to {self.provider} while "
+                           f"{model} was being checked; run the job again")
+            if problem is None:
+                state, error = "passed", None
+                result = {"previous": previous, "current": model}
+                log = job["log"] + [f"provider {provider}; previous model {previous}; "
+                                    f"selected model {model}"]
+                if model != previous:
+                    if provider == "copilot":
+                        self.copilot_model = model
+                    elif provider == "remote":
+                        self.remote_model = model
+                    else:
+                        self.cfg = replace(self.cfg, model=model)
+                    self.save_settings()
+            else:
+                state = "failed"
+                error = {"code": "model_unavailable", "message": problem}
+                result = None
+                log = job["log"] + [problem]
+            finished = self._now_ms()
+            if timeout_ms is not None and finished - started > timeout_ms:
+                state = "timeout"
+                error = {"code": "timeout", "message": f"job exceeded {timeout_ms} ms"}
+            job.update(state=state, finished_ms=finished, result=result, error=error, log=log)
+
+    def _set_model_problem(self, model, provider=None):
+        """Why `model` can't be selected for `provider` (default: the active one), or None."""
+        provider = provider or self.provider
+        if provider == "copilot":
             if not self.copilot.configured():
                 return "GitHub Copilot is not signed in"
             try:
@@ -811,7 +834,7 @@ class Gateway:
                 return (f"{model} is not a Copilot vision model of this account "
                         f"(available: {', '.join(available) or 'none'})")
             return None
-        if self.provider == "remote":
+        if provider == "remote":
             if not self.remote_url:
                 return "the remote server is not configured"
             try:

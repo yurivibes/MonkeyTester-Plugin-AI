@@ -61,6 +61,13 @@ def smart_resize(width: int, height: int, max_pixels: int):
         beta = math.sqrt(width * height / max_pixels)
         new_w = max(FACTOR, math.floor(width / beta / FACTOR) * FACTOR)
         new_h = max(FACTOR, math.floor(height / beta / FACTOR) * FACTOR)
+        # A very thin image's short side was raised back to FACTOR above, which can
+        # leave the long side far over the limit (100000x1 -> 316204x28): cut it to fit.
+        if new_w * new_h > max_pixels:
+            if new_w <= new_h:
+                new_h = max(FACTOR, max_pixels // new_w // FACTOR * FACTOR)
+            else:
+                new_w = max(FACTOR, max_pixels // new_h // FACTOR * FACTOR)
     elif new_w * new_h < MIN_PIXELS:
         beta = math.sqrt(MIN_PIXELS / (width * height))
         new_w = math.ceil(width * beta / FACTOR) * FACTOR

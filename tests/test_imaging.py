@@ -41,6 +41,15 @@ class SmartResizeTests(unittest.TestCase):
             self.assertLessEqual(w * h, 1_000_000)
             self.assertGreaterEqual(w * h, 28 * 28)
 
+    def test_very_thin_images_stay_within_the_limit(self):
+        # Before: 100000x1 became 316204x28 (8.9M pixels) and 1x100000000 became
+        # 28x10000000, far over max_pixels, for sips to allocate.
+        for size in ((100000, 1), (1, 100_000_000), (30000, 7), (1, 40000)):
+            w, h = imaging.smart_resize(*size, 1_000_000)
+            self.assertEqual((w % 28, h % 28), (0, 0), size)
+            self.assertLessEqual(w * h, 1_000_000, size)
+            self.assertGreaterEqual(min(w, h), 28, size)
+
     def test_phone_screenshot_keeps_aspect_ratio(self):
         w, h = imaging.smart_resize(1170, 2532, 1_000_000)
         self.assertAlmostEqual(w / h, 1170 / 2532, delta=0.02)

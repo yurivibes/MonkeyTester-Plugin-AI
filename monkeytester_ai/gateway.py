@@ -42,6 +42,10 @@ from . import copilot as copilotmod
 from . import imaging, runtime
 from . import remote as remotemod
 from .docs_page import docs_html
+from .common import (  # noqa: F401 - re-exported: gateway.<name> keeps working
+    DEVICE_ID, LEGACY_PLUGIN_NAME_RE, PLUGIN_CONTRACT, PLUGIN_CONTRACT_VERSION, PLUGIN_NAME_RE,
+    PROVIDERS, BadRequest, _internal_error, _log, contract_error, error_body, migrate_stored_name,
+    parse_json, valid_plugin_name)
 
 MAX_BODY_BYTES = 20 * 1024 * 1024
 MAX_IMAGES = 16                         # image parts per chat request
@@ -51,38 +55,12 @@ CLIENT_TIMEOUT_SECS = 60                # socket timeout per read/write with the
 LOOPBACK_NAMES = ("localhost", "localhost.", "ip6-localhost")
 DATA_URL = re.compile(r"^data:image/[a-z+.-]+;base64,(.*)$", re.DOTALL | re.IGNORECASE)
 
-DEVICE_ID = "gateway"
-PLUGIN_CONTRACT = "monkeytester-plugin"
-PLUGIN_CONTRACT_VERSION = 1
 JOBS_KEPT_MS = 10 * 60 * 1000
 JOB_TERMINAL = ("passed", "failed", "timeout", "error", "cancelled")
-PROVIDERS = ("local", "remote", "copilot")
 NOT_SIGNED_IN = "sign in to GitHub Copilot first"
 REMOTE_NOT_SET = "set remote_url and remote_model first"
 CONFIG_KEYS = {"model", "token", "port", "provider", "copilot_model",
                "remote_url", "remote_model", "remote_resize", "remote_api_key", "name"}
-# PLUGIN_NAME_RE of PLUGIN_API.md (MonkeyTester repo): what /health plugin.name may be.
-# Plugin names are uppercase: tests call the plugin as `<NAME>: <action>`.
-PLUGIN_NAME_RE = re.compile(r"[A-Z0-9][A-Z0-9_-]{0,63}")
-# The pre-uppercase rule, only to migrate a name saved in settings.json by an older version.
-LEGACY_PLUGIN_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
-
-
-def valid_plugin_name(value):
-    return isinstance(value, str) and PLUGIN_NAME_RE.fullmatch(value) is not None
-
-
-def migrate_stored_name(value):
-    """A name from settings.json: an old lowercase/mixed-case name is uppercased (a saved
-    "vision" becomes "VISION"), and an old default ("monkeytester-ai" / "MONKEYTESTER-AI")
-    becomes the current default. Returns None for anything that was never a valid name."""
-    if isinstance(value, str) and LEGACY_PLUGIN_NAME_RE.fullmatch(value) is not None:
-        upper = value.upper()
-        if upper in {n.upper() for n in cfgmod.LEGACY_DEFAULT_NAMES}:
-            return cfgmod.PLUGIN_DEFAULT_NAME
-        return upper
-    return None
-
 ACTIONS = [
     {
         "name": "set-model",
@@ -134,13 +112,6 @@ def docs_page():
     return docs_html(cfgmod.SERVICE_NAME, text, cfgmod.SERVICE_VERSION)
 
 
-class BadRequest(Exception):
-    def __init__(self, message, status=400, code="invalid_request"):
-        super().__init__(message)
-        self.status = status
-        self.code = code
-
-
 def is_loopback(host):
     """True when a bind address only listens on this machine."""
     host = (host or "").strip().strip("[]").lower()
@@ -165,25 +136,6 @@ def bind_error(host, token):
             "plist's EnvironmentVariables), or add <key>MTAI_TOKEN</key> to that plist "
             "yourself. Enter the same token for the plugin in the MonkeyTester viewer's "
             "Settings. Without --lan the service listens on 127.0.0.1 only. See SECURITY.md.")
-
-
-def parse_json(body):
-    """The decoded JSON body, or BadRequest (also for invalid UTF-8 and nesting too
-    deep for the parser)."""
-    try:
-        return json.loads(body)
-    except (ValueError, RecursionError):
-        raise BadRequest("body is not valid JSON") from None
-
-
-def error_body(code, message):
-    """The one MonkeyTester-Plugin-AI error shape, shared with the Mobile Controller. See API.md."""
-    return {"error": {"code": code, "message": message}}
-
-
-def contract_error(status, code, message):
-    """The plugin contract's error shape. See PLUGIN_API.md in the MonkeyTester repo."""
-    return status, {"error": message, "code": code}
 
 
 class Gateway:
@@ -1064,17 +1016,6 @@ def make_handler(gateway):
             print(f"{self.address_string()} {fmt % args}", file=sys.stderr, flush=True)
 
     return Handler
-
-
-def _log(message):
-    print(f"[monkeytester-ai] {message}", file=sys.stderr, flush=True)
-
-
-def _internal_error(exc):
-    """The 500 body: the exception type only. The details (which could name paths
-    or upstream replies) go to the service log, never to the client."""
-    _log(f"request failed: {exc!r}")
-    return error_body("internal_error", f"internal error: {type(exc).__name__}")
 
 
 class Supervisor:

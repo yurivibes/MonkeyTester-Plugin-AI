@@ -137,7 +137,8 @@ def _walk(value, sx, sy, width, height):
 
 def _numbers(item, count):
     return (isinstance(item, list) and len(item) == count
-            and all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in item))
+            and all(isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n)
+                    for n in item))
 
 
 def _scale_xy(point, sx, sy, width, height):

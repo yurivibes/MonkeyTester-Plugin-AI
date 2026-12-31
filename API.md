@@ -218,9 +218,13 @@ running is `409 device_busy`.
 
 The finished job comes back in `202 {"job": ...}` with the contract's job fields (`id`, `device`,
 `action`, `params`, `state`, `started_ms`, `finished_ms`, `result`, `error`, `log`); `state` ends
-as `passed`, `failed`, `timeout` or `cancelled`. Its
+as `passed`, `failed`, `timeout`, `error` or `cancelled`. Its
 `result` is `{"previous": "<id>", "current": "<id>"}`. A model that isn't installed ends
-the job `failed` with error code `model_unavailable`; unknown actions get `404 unknown_action`
+the job `failed` with error code `model_unavailable`, and so does a provider switched by
+`POST /config` while the model was being checked. A job cancelled while its model is being
+checked stays `cancelled` and changes nothing. An unexpected exception ends the job `error`
+with code `internal` (message `internal error: <exception type>`), so the next job isn't
+refused as `device_busy`. Unknown actions get `404 unknown_action`
 at the HTTP level. Finished jobs stay queryable for at least 10 minutes.
 
 ### Config writes

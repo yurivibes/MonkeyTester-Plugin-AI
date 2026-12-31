@@ -52,7 +52,12 @@ contract (`PLUGIN_API.md` in the MonkeyTester repo, `contract_version: 1`).
 | `monkeytester_ai/config.py` | Pinned Ollama version, checksum and model digests; settings from `MTAI_*` variables |
 | `monkeytester_ai/runtime.py` | Install checks, download and unpack, Ollama's process and environment, model checks |
 | `monkeytester_ai/imaging.py` | Image dimensions, resize calculation, `sips`, rescaling coordinates in replies |
-| `monkeytester_ai/gateway.py` | HTTP server, auth, request handling, provider switch, persisted selection (`settings.json`), Ollama supervision |
+| `monkeytester_ai/gateway.py` | The `Gateway` object (provider switch, persisted selection in `settings.json`, `/health`, `/models`, `/devices`, `COMMANDS`, `GET /docs` source), Ollama supervision and `serve`. Re-exports every name of the modules split out of it, so `gateway.<name>` keeps working |
+| `monkeytester_ai/http_api.py` | HTTP layer: routing, token auth, body limits (`MAX_BODY_BYTES`), both error shapes on the wire; calls only `Gateway` methods |
+| `monkeytester_ai/chat.py` | `ChatMixin`: `POST /v1/chat/completions`, the provider branch, image limits, resize / system hint / rescale, forwarding to Ollama or the remote server |
+| `monkeytester_ai/config_api.py` | `ConfigMixin`: `GET`/`POST /config` and its validation, the Copilot sign-in routes; secrets are never returned |
+| `monkeytester_ai/jobs.py` | `JobsMixin`: the `set-model` action and the plugin job routes (`POST /jobs`, `GET /jobs/<id>`, cancel) |
+| `monkeytester_ai/common.py` | Shared pieces: `BadRequest`, request JSON parsing, the two error shapes, plugin identity and name rules, the service log |
 | `monkeytester_ai/remote.py` | Remote server: address normalisation, `/v1/models` listing (5 s timeout), the write-only API key in `remote.json` |
 | `monkeytester_ai/copilot.py` | GitHub Copilot: device-flow sign-in, `copilot.json`, Copilot token exchange and cache, vision model list, chat forwarding |
 | `monkeytester_ai/cli.py` | Commands, including the LaunchAgent |

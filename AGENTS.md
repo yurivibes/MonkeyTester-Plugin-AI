@@ -43,6 +43,7 @@ anything; that section is the single source for them. In short:
   and no route returns them; status shows only `{configured, last4}`/user. Keep it that way.
 - **Pins:** the Ollama version/SHA-256 and the model digests are pinned in
   `monkeytester_ai/config.py`. Change them only deliberately, and say so in the PR.
+- **Patch module constants where they are read** (`chat.MAX_IMAGES`, `http_api.MAX_BODY_BYTES`, `gateway.README_PATH`): `gateway` only re-exports the split-out names, so patching `gateway.MAX_IMAGES` changes nothing.
 - **Tests never touch the network or real hardware**: they run against `tests/fake_ollama.py`,
   `tests/fake_github.py` and `tests/fake_remote.py`. New behaviour gets a test against those.
 - **User-relevant changes** (commands, ports, `MTAI_*` variables, setup steps, provider
@@ -55,7 +56,12 @@ anything; that section is the single source for them. In short:
 | `bin/monkeytester-ai` | CLI entry point (`setup`, `serve`, `status`, `ask`, `service`, `clean`) |
 | `monkeytester_ai/config.py` | Pins and `MTAI_*` settings |
 | `monkeytester_ai/runtime.py` | Ollama download, install checks, process supervision |
-| `monkeytester_ai/gateway.py` | HTTP server, auth, provider switch, jobs, `settings.json`; `GET /docs` and the `/health` `docs` field; `COMMANDS` (the `/health` `commands` step vocabulary CLICK / INPUT / VERIFY used by the viewer's Record test — keep in sync with README.md and API.md "Step commands") |
+| `monkeytester_ai/gateway.py` | The `Gateway` object: provider switch, `settings.json`, `/health` (and its `docs` field), `/models`, `/devices`; `COMMANDS` (the `/health` `commands` step vocabulary CLICK / INPUT / VERIFY used by the viewer's Record test — keep in sync with README.md and API.md "Step commands"); Ollama supervision and `serve`. Re-exports every name of the modules below, so `gateway.<name>` keeps working |
+| `monkeytester_ai/http_api.py` | HTTP layer: routing, token auth, body limits, error shapes; calls only `Gateway` methods (`GET /docs` via `Gateway.docs()`) |
+| `monkeytester_ai/chat.py` | `ChatMixin`: chat completions, provider branch, image limits, resize/rescale, forwarding |
+| `monkeytester_ai/config_api.py` | `ConfigMixin`: `GET`/`POST /config` and the Copilot sign-in routes |
+| `monkeytester_ai/jobs.py` | `JobsMixin`: the `set-model` action and the plugin job routes |
+| `monkeytester_ai/common.py` | Shared: `BadRequest`, JSON parsing, error shapes, plugin identity/name rules, log |
 | `monkeytester_ai/docs_page.py` | README.md → HTML renderer for `GET /docs`. A verbatim copy shared by every MonkeyTester plugin: don't edit it here, report bugs instead |
 | `monkeytester_ai/imaging.py` | Resize (`sips`) and coordinate rescaling |
 | `monkeytester_ai/remote.py` | Remote provider: address, `/v1/models`, API key |

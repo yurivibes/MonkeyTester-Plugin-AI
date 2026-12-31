@@ -13,7 +13,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from tests.fake_ollama import FakeOllama, MODEL
-from monkeytester_ai import config, gateway, runtime
+from monkeytester_ai import chat, config, gateway, http_api, runtime
 
 FIXTURE = (Path(__file__).parent / "fixtures" / "target.png").read_bytes()
 SMALL = base64.b64encode(FIXTURE).decode()
@@ -116,9 +116,9 @@ class ChatTests(GatewayCase):
         self.assertEqual(self.fake.state.chats, [])
 
     def test_body_limit(self):
-        original = gateway.MAX_BODY_BYTES
-        gateway.MAX_BODY_BYTES = 10
-        self.addCleanup(setattr, gateway, "MAX_BODY_BYTES", original)
+        original = http_api.MAX_BODY_BYTES
+        http_api.MAX_BODY_BYTES = 10
+        self.addCleanup(setattr, http_api, "MAX_BODY_BYTES", original)
         status, _ = self.call("/v1/chat/completions", self.chat(SMALL))
         self.assertEqual(status, 413)
 
@@ -315,13 +315,13 @@ class RequestHardeningTests(GatewayCase):
         self.assertEqual((status, reply["error"]["code"]), (413, "body_too_large"))
 
     def test_too_many_images_is_413(self):
-        with mock.patch.object(gateway, "MAX_IMAGES", 1):
+        with mock.patch.object(chat, "MAX_IMAGES", 1):
             status, reply = self.call("/v1/chat/completions", self.chat(SMALL, SMALL), self.auth())
         self.assertEqual((status, reply["error"]["code"]), (413, "body_too_large"))
         self.assertEqual(self.fake.state.chats, [])
 
     def test_oversize_image_is_413(self):
-        with mock.patch.object(gateway, "MAX_IMAGE_BYTES", 16):
+        with mock.patch.object(chat, "MAX_IMAGE_BYTES", 16):
             status, reply = self.call("/v1/chat/completions", self.chat(SMALL), self.auth())
         self.assertEqual((status, reply["error"]["code"]), (413, "body_too_large"))
         self.assertEqual(self.resized, [])

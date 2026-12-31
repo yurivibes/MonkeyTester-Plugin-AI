@@ -139,7 +139,7 @@ class RemoteConfigTests(RemoteCase):
 
     def test_key_is_write_only_private_and_sent_as_bearer(self):
         self.use_remote(key=KEY)
-        self.assertEqual(self.cfg.remote_config, self.runtime_dir / "remote.json")
+        self.assertEqual(self.cfg.remote_config, self.runtime_dir.resolve() / "remote.json")
         self.assertEqual(stat.S_IMODE(self.cfg.remote_config.stat().st_mode), 0o600)
         self.assertEqual(json.loads(self.cfg.remote_config.read_text())["api_key"], KEY)
         self.assertNotIn(KEY, self.cfg.settings_path.read_text())
@@ -394,6 +394,66 @@ class StatusJsonRemoteTests(unittest.TestCase):
             self.assertEqual(report["remote"], {"url": "http://gpu.lan:8080", "model": REMOTE_MODEL})
             self.assertEqual(report["selected"], MODEL2)  # still the local model
             self.assertNotIn(KEY, json.dumps(report))
+
+
+class NotHttpServer:
+    """Answers every connection with a non-HTTP banner (e.g. remote_url pointing at an
+    SSH port), which http.client reports as BadStatusLine, not as an OSError."""
+
+    def __init__(self):
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(8)
+        self.url = f"http://127.0.0.1:{self.sock.getsockname()[1]}"
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self):
+        while True:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            with conn:
+                try:
+                    conn.recv(65536)
+                    conn.sendall(b"SSH-2.0-OpenSSH_9.6\r\n")
+                except OSError:
+                    pass
+
+    def close(self):
+        self.sock.close()
+
+
+class NotHttpRemoteTests(RemoteCase):
+    """A remote address that isn't an HTTP server must give the documented errors,
+    not a dropped connection (GET) or a 500 (POST)."""
+
+    def setUp(self):
+        super().setUp()
+        self.garbage = NotHttpServer()
+        self.addCleanup(self.garbage.close)
+
+    def test_setting_the_address_is_400(self):
+        status, body = self.post("/config", {"remote_url": self.garbage.url})
+        self.assertEqual(status, 400, body)
+        self.assertIn("could not reach", body["error"]["message"])
+
+    def test_get_config_and_models_still_answer(self):
+        self.use_remote()
+        self.app.remote_url = self.garbage.url  # the server at the address changed since
+        status, body = self.call("/config")
+        self.assertEqual(status, 200)
+        self.assertIn("could not reach", body["remote"]["error"])
+        status, body = self.call("/models")
+        self.assertEqual(status, 200)
+        self.assertIn("could not reach", body["error"])
+
+    def test_chat_is_503_model_unavailable(self):
+        self.use_remote(resize=False)
+        self.app.remote_url = self.garbage.url
+        status, body = self.post("/v1/chat/completions", self.chat(SMALL))
+        self.assertEqual(status, 503, body)
+        self.assertEqual(body["error"]["code"], "model_unavailable")
 
 
 if __name__ == "__main__":

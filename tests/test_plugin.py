@@ -15,6 +15,7 @@ import urllib.request
 from dataclasses import replace
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 from tests.fake_ollama import FakeOllama, MODEL, MODEL2
 from monkeytester_ai import config, gateway, runtime
@@ -187,6 +188,69 @@ class JobTests(PluginCase):
         self.call("/v1/chat/completions", self.chat(SMALL))
         self.assertEqual(self.fake.state.chats[-1]["model"], MODEL2)
 
+    def test_unexpected_job_exception_ends_the_job_and_frees_the_device(self):
+        # Before: the job stayed "running" for good and every later job was 409 device_busy.
+        with mock.patch.object(gateway.Gateway, "save_settings", side_effect=OSError("disk full")):
+            status, body = self.call("/jobs", {"action": "set-model", "params": {"model": MODEL2}})
+        self.assertEqual(status, 202, body)
+        self.assertEqual(body["job"]["state"], "error")
+        self.assertEqual(body["job"]["error"]["code"], "internal")
+        self.assertNotIn("disk full", json.dumps(body))
+        status, body = self.call("/jobs", {"action": "set-model", "params": {"model": MODEL}})
+        self.assertEqual((status, body["job"]["state"]), (202, "passed"))
+
+    def _block_model_check(self):
+        """Patch _set_model_problem to wait, once the model is checked, until released;
+        returns (entered, release)."""
+        entered, release = threading.Event(), threading.Event()
+        original = gateway.Gateway._set_model_problem
+
+        def slow(app, model, provider=None):
+            problem = original(app, model, *([provider] if provider else []))
+            entered.set()
+            release.wait(5)
+            return problem
+        patcher = mock.patch.object(gateway.Gateway, "_set_model_problem", slow)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return entered, release
+
+    def _start_job_in_background(self, model):
+        replies = []
+        thread = threading.Thread(target=lambda: replies.append(self.app.start_job(
+            json.dumps({"action": "set-model", "params": {"model": model}}).encode())))
+        thread.start()
+        return thread, replies
+
+    def test_cancelled_job_stays_cancelled_and_changes_nothing(self):
+        entered, release = self._block_model_check()
+        thread, replies = self._start_job_in_background(MODEL2)
+        self.assertTrue(entered.wait(5))
+        job_id = next(iter(self.app.jobs))
+        status, body = self.app.cancel_job(job_id)
+        self.assertEqual((status, body["job"]["state"]), (200, "cancelled"))
+        release.set()
+        thread.join(5)
+        self.assertEqual(replies[0][1]["job"]["state"], "cancelled")
+        self.assertEqual(self.app.get_job(job_id, 0)[1]["state"], "cancelled")
+        self.assertEqual(self.app.cfg.model, MODEL)  # the cancelled job switched nothing
+        self.assertFalse(self.cfg.settings_path.exists())
+
+    def test_provider_switch_during_the_check_fails_the_job(self):
+        # The model was checked for the provider active when the job started; applying it
+        # to the provider POST /config switched to meanwhile stored a wrong model there.
+        self.app.remote_url, self.app.remote_model = "http://127.0.0.1:9", "r-model"
+        entered, release = self._block_model_check()
+        thread, replies = self._start_job_in_background(MODEL2)
+        self.assertTrue(entered.wait(5))
+        self.app.provider = "remote"  # what a concurrent POST /config {"provider"} does
+        release.set()
+        thread.join(5)
+        job = replies[0][1]["job"]
+        self.assertEqual(job["state"], "failed")
+        self.assertIn("provider changed", job["error"]["message"])
+        self.assertEqual(self.app.remote_model, "r-model")
+
 
 class ModelsTests(PluginCase):
     def test_models_reports_installed_and_selected(self):
@@ -254,6 +318,17 @@ class ConfigSetTests(PluginCase):
         self.assertEqual(self.call("/config", headers={"X-Plugin-Token": self.token})[0], 401)
         self.assertEqual(self.call("/config", headers={"X-Plugin-Token": new})[0], 200)
         self.assertEqual(self.call("/models", headers={"Authorization": f"Bearer {new}"})[0], 200)
+
+    def test_token_rotation_survives_a_failed_plist_write(self):
+        # Before: the in-memory token was already rotated, then the plist error made the
+        # reply a 500 without new_token, so no client could authenticate any more.
+        with mock.patch.object(runtime, "persist_service_token",
+                               side_effect=PermissionError("plist is read-only")):
+            status, body = self.call("/config", {"token": {"generate": True}},
+                                     {"X-Plugin-Token": self.token})
+        self.assertEqual(status, 200, body)
+        new = body["new_token"]
+        self.assertEqual(self.call("/config", headers={"X-Plugin-Token": new})[0], 200)
 
 
 class PluginAuthTests(PluginCase):

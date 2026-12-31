@@ -41,6 +41,15 @@ class SmartResizeTests(unittest.TestCase):
             self.assertLessEqual(w * h, 1_000_000)
             self.assertGreaterEqual(w * h, 28 * 28)
 
+    def test_very_thin_images_stay_within_the_limit(self):
+        # Before: 100000x1 became 316204x28 (8.9M pixels) and 1x100000000 became
+        # 28x10000000, far over max_pixels, for sips to allocate.
+        for size in ((100000, 1), (1, 100_000_000), (30000, 7), (1, 40000)):
+            w, h = imaging.smart_resize(*size, 1_000_000)
+            self.assertEqual((w % 28, h % 28), (0, 0), size)
+            self.assertLessEqual(w * h, 1_000_000, size)
+            self.assertGreaterEqual(min(w, h), 28, size)
+
     def test_phone_screenshot_keeps_aspect_ratio(self):
         w, h = imaging.smart_resize(1170, 2532, 1_000_000)
         self.assertAlmostEqual(w / h, 1170 / 2532, delta=0.02)
@@ -82,6 +91,16 @@ class RescaleTests(unittest.TestCase):
     def test_other_values_untouched(self):
         original = {"found": False, "coordinates": None, "bbox": [1, 2], "position": ["a", "b"], "text": "[1, 2]"}
         self.assertEqual(json.loads(self.rescale(json.dumps(original))), original)
+
+    def test_non_finite_numbers_are_left_alone(self):
+        # json.loads accepts NaN/Infinity; round() on them raised out of the chat handler
+        # (a 500 for a model reply the client could have used).
+        for text in ('{"coordinates": [NaN, 20]}', '{"bbox": [1, 2, Infinity, 4]}',
+                     '{"coordinates": [10, 20], "bbox": [-Infinity, 0, 1, 1]}'):
+            out = json.loads(self.rescale(text))
+            self.assertEqual(set(out), set(json.loads(text)), text)
+        self.assertEqual(json.loads(self.rescale('{"coordinates": [10, 20], "bbox": [NaN, 0, 1, 1]}'))
+                         ["coordinates"], [20, 60])
 
     def test_non_json_passes_through(self):
         for text in ("Hello there", "broken {json", "} backwards {", ""):

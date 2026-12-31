@@ -136,7 +136,7 @@ class DeviceFlowTests(CopilotCase):
                                              "vendor": "Anthropic"})
         self.assertIsNone(body["error"])
         # Stored privately, next to the other runtime state.
-        self.assertEqual(self.cfg.copilot_config, self.runtime_dir / "copilot.json")
+        self.assertEqual(self.cfg.copilot_config, self.runtime_dir.resolve() / "copilot.json")
         self.assertEqual(stat.S_IMODE(self.cfg.copilot_config.stat().st_mode), 0o600)
         self.assertEqual(json.loads(self.cfg.copilot_config.read_text())["oauth_token"], OAUTH_TOKEN)
         self.call("/config")

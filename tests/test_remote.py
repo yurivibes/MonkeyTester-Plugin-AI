@@ -139,7 +139,7 @@ class RemoteConfigTests(RemoteCase):
 
     def test_key_is_write_only_private_and_sent_as_bearer(self):
         self.use_remote(key=KEY)
-        self.assertEqual(self.cfg.remote_config, self.runtime_dir / "remote.json")
+        self.assertEqual(self.cfg.remote_config, self.runtime_dir.resolve() / "remote.json")
         self.assertEqual(stat.S_IMODE(self.cfg.remote_config.stat().st_mode), 0o600)
         self.assertEqual(json.loads(self.cfg.remote_config.read_text())["api_key"], KEY)
         self.assertNotIn(KEY, self.cfg.settings_path.read_text())

@@ -555,7 +555,13 @@ class Gateway:
             self.save_settings()
         if new_token:
             self.cfg = replace(self.cfg, token=new_token)
-            runtime.persist_service_token(new_token)
+            try:
+                runtime.persist_service_token(new_token)
+            except (OSError, ValueError) as exc:
+                # The old token is already dead: answering 500 here would hide the new one
+                # from the only client that may learn it, locking everyone out.
+                _log(f"could not store the rotated token in the login service plist "
+                     f"({type(exc).__name__}); it is valid until the service restarts")
         payload = {"ok": True, "config": self.config_get()}
         if new_token:
             payload["new_token"] = new_token

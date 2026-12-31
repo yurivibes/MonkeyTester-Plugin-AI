@@ -319,6 +319,17 @@ class ConfigSetTests(PluginCase):
         self.assertEqual(self.call("/config", headers={"X-Plugin-Token": new})[0], 200)
         self.assertEqual(self.call("/models", headers={"Authorization": f"Bearer {new}"})[0], 200)
 
+    def test_token_rotation_survives_a_failed_plist_write(self):
+        # Before: the in-memory token was already rotated, then the plist error made the
+        # reply a 500 without new_token, so no client could authenticate any more.
+        with mock.patch.object(runtime, "persist_service_token",
+                               side_effect=PermissionError("plist is read-only")):
+            status, body = self.call("/config", {"token": {"generate": True}},
+                                     {"X-Plugin-Token": self.token})
+        self.assertEqual(status, 200, body)
+        new = body["new_token"]
+        self.assertEqual(self.call("/config", headers={"X-Plugin-Token": new})[0], 200)
+
 
 class PluginAuthTests(PluginCase):
     token = "abcd0000efef9999"
